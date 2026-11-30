@@ -11,6 +11,7 @@ def inspect_pipeline(arguments):
     required = ["pipeline/pipeline.json", "pipeline/buildspec-build.yml", "pipeline/buildspec-deploy.yml", "pipeline/buildspec-verify.yml"]
     missing = [p for p in required if not Path(p).is_file()]
     return {"missing": missing, "pipeline": json.loads(Path(required[0]).read_text()) if not missing else {},
+            "configuration_context": "pipeline.json is a parameterized stage design. pipeline/stack.json resolves its role, bucket and connection placeholders through CloudFormation. Placeholder strings in this design do not establish that deployed resources are missing. This tool checks local files, not live AWS readiness.",
             "site_files": sorted(str(p) for p in Path("site").rglob("*") if p.is_file())}
 
 def run_tests(arguments):

@@ -97,7 +97,7 @@ Source permissions require care: CodeConnections uses context-dependent reposito
 
 CloudFormation passed local schema validation, the repository Guard checks for private/encrypted/versioned artifacts and unprivileged builds, and AWS change-set validation. The stack was provisioned. No configured CloudTrail trail was found in the inspected region; recent management event history was available for source-permission investigation. Application logs are not a full long-term account audit.
 
-**Live deployment evidence:** Final end-to-end pipeline and release verification are being completed; do not claim a green deployment from this report until the verified execution details are recorded below.
+**Live deployment evidence:** Read `artifacts/readiness.json` for the exact verified pipeline execution, public release SHA, agent log paths and timestamp from the preparation run. Confirm current AWS state before presenting; a successful historical execution does not prove a newer commit is deployed.
 
 ### References
 
