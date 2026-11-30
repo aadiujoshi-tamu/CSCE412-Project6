@@ -1,8 +1,11 @@
 version: 0.2
 phases:
+  install:
+    runtime-versions: { python: 3.12 }
+    commands: ["pip install -r requirements.txt"]
   build:
     commands:
-      - "aws s3 cp artifacts/release.zip s3://$ARTIFACT_BUCKET/releases/$CODEBUILD_RESOLVED_SOURCE_VERSION.zip"
+      - "aws s3 cp artifacts/release.zip s3://$ARTIFACT_BUCKET/releases/$RELEASE_SHA.zip"
       - "bash scripts/deploy.sh"
       - "bash scripts/invalidate_cache.sh"
-      - "python scripts/record_status.py --sha $CODEBUILD_RESOLVED_SOURCE_VERSION --status deployed"
+      - "python scripts/record_status.py --sha $RELEASE_SHA --status deployed"

@@ -1,0 +1,21 @@
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule private_encrypted_versioned_artifacts when %buckets !empty {
+  %buckets {
+    Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+    Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+    Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+    Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+    Properties.VersioningConfiguration.Status == 'Enabled'
+    Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == 'aws:kms'
+    DeletionPolicy == 'Retain'
+    UpdateReplacePolicy == 'Retain'
+  }
+}
+let builds = Resources.*[ Type == 'AWS::CodeBuild::Project' ]
+rule builds_use_pipeline_source_without_privilege when %builds !empty {
+  %builds {
+    Properties.Source.Type == 'CODEPIPELINE'
+    Properties.Environment.PrivilegedMode == false
+    Properties.LogsConfig.CloudWatchLogs.Status == 'ENABLED'
+  }
+}

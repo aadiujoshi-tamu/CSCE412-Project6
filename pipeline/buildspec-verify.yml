@@ -1,8 +1,14 @@
 version: 0.2
 phases:
+  install:
+    runtime-versions: { python: 3.12 }
+    commands: ["pip install -r requirements.txt"]
   build:
     commands:
-      - "python scripts/verify_production.py --domain $SITE_DOMAIN --sha $CODEBUILD_RESOLVED_SOURCE_VERSION --bucket $WEBSITE_BUCKET"
-      - "aws s3 cp artifacts/release.zip s3://$ARTIFACT_BUCKET/known-good/$CODEBUILD_RESOLVED_SOURCE_VERSION.zip"
-      - "echo '{\"sha\": \"'$CODEBUILD_RESOLVED_SOURCE_VERSION'\"}' > known-good.json"
+      - "python -m agents.run ci-verify"
+      - "aws s3 cp artifacts/release.zip s3://$ARTIFACT_BUCKET/known-good/$RELEASE_SHA.zip"
+      - "python -c 'import json, os; open(\"known-good.json\", \"w\").write(json.dumps({\"sha\": os.environ[\"RELEASE_SHA\"]}))'"
       - "aws s3 cp known-good.json s3://$ARTIFACT_BUCKET/known-good.json"
+      - "python scripts/record_status.py --sha $RELEASE_SHA --status verified"
+    finally:
+      - 'aws s3 cp logs/ "s3://$ARTIFACT_BUCKET/agent-logs/$RELEASE_SHA/verify/" --recursive'

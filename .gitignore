@@ -8,3 +8,6 @@ artifacts/
 deployments/*.local.json
 ignore/
 pat
+logs/
+deployments/
+.DS_Store

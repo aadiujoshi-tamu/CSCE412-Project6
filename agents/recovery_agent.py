@@ -1,7 +1,8 @@
 from .base import EvidenceAgent, Result, Task
 class RecoveryAgent(EvidenceAgent):
     role = "recovery_agent"
+    purpose = "You are the recovery agent. Assess the verified known-good release and determine whether rollback is appropriate. Propose only; never execute a rollback yourself."
     def analyze(self, task: Task) -> Result:
-        known_good = task.evidence.get("known_good_sha")
-        if not known_good: return Result(task_id=task.id, role=self.role, status="failed", summary="No known-good release is available.", evidence=task.evidence)
-        return Result(task_id=task.id, role=self.role, status="ok", summary=f"Bounded rollback may restore {known_good}.", evidence={"known_good_sha": known_good}, proposed_action=f"python scripts/rollback.py --sha {known_good}")
+        evidence = self.call_tool("known_good", {})
+        known_good = evidence.get("sha")
+        return Result(task_id=task.id, role=self.role, status="ok" if known_good else "needs_approval", summary=f"Verified rollback candidate: {known_good}." if known_good else "No verified rollback candidate is available; do not roll back.", evidence={**task.evidence, "known_good": evidence}, proposed_action=f"python scripts/rollback.py --sha {known_good}" if known_good else None)

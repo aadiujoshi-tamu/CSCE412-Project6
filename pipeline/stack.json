@@ -1,0 +1,1070 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Project 6 agent-assisted GitHub CI/CD for an existing private S3/CloudFront website; preserves the existing hosting resources.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    }
+  },
+  "Parameters": {
+    "ConnectionArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:(codeconnections|codestar-connections):.*:connection/.*"
+    },
+    "WebsiteBucket": {
+      "Type": "String",
+      "Default": "csce412aadiujoshi-shop-site"
+    },
+    "DistributionId": {
+      "Type": "String",
+      "Default": "E17P4IRE3QA351"
+    },
+    "SiteDomain": {
+      "Type": "String",
+      "Default": "csce412aadiujoshi.shop"
+    },
+    "Repository": {
+      "Type": "String",
+      "Default": "aadiujoshi-tamu/CSCE412-Project6"
+    }
+  },
+  "Resources": {
+    "ArtifactKey": {
+      "Type": "AWS::KMS::Key",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Retained key protects release artifacts and CloudWatch agent logs.",
+          "must": [
+            "Keep the key while retained artifacts exist."
+          ]
+        }
+      },
+      "Properties": {
+        "Description": "Encrypt Project 6 artifacts and agent/build logs",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "EnableAccountIAM",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Sid": "CloudWatchEncryption",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": {
+                  "Fn::Sub": "logs.${AWS::Region}.amazonaws.com"
+                }
+              },
+              "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt",
+                "kms:ReEncrypt*",
+                "kms:GenerateDataKey*",
+                "kms:DescribeKey"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "ArnLike": {
+                  "kms:EncryptionContext:aws:logs:arn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/reliable-site-*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "Artifacts": {
+      "Type": "AWS::S3::Bucket",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate immutable-by-release-SHA archives and evidence from public site assets.",
+          "must": [
+            "Keep private and encrypted; retain data when stack is removed."
+          ]
+        }
+      },
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "${AWS::StackName}-artifacts-${AWS::AccountId}-${AWS::Region}"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "ArtifactKey",
+                    "Arn"
+                  ]
+                }
+              },
+              "BucketKeyEnabled": true
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "ArtifactBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Reject unencrypted transport.",
+          "must": [
+            "Allow only HTTPS."
+          ]
+        }
+      },
+      "Properties": {
+        "Bucket": {
+          "Ref": "Artifacts"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "Artifacts",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${Artifacts.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "BuildRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Build and verification can invoke Nova and write evidence; cannot change the website origin.",
+          "must": [
+            "Trust only this account and the named pipeline/build projects; scope resource permissions."
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "codebuild.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Project6Access",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketLocation",
+                    "s3:GetBucketVersioning",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Artifacts",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:GetObjectVersion",
+                    "s3:PutObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${Artifacts.Arn}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt",
+                    "kms:Encrypt",
+                    "kms:GenerateDataKey",
+                    "kms:DescribeKey"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ArtifactKey",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/reliable-site-*:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "bedrock:InvokeModel"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "codebuild:CreateReportGroup",
+                    "codebuild:CreateReport",
+                    "codebuild:UpdateReport",
+                    "codebuild:BatchPutTestCases",
+                    "codebuild:BatchPutCodeCoverages"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:report-group/reliable-site-build-*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DeployRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Deploy can synchronize only the existing site and invalidate only its distribution.",
+          "must": [
+            "Trust only this account and the named pipeline/build projects; scope resource permissions."
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "codebuild.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-deploy"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Project6Access",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketLocation",
+                    "s3:GetBucketVersioning",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Artifacts",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:GetObjectVersion",
+                    "s3:PutObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${Artifacts.Arn}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt",
+                    "kms:Encrypt",
+                    "kms:GenerateDataKey",
+                    "kms:DescribeKey"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ArtifactKey",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/reliable-site-*:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${WebsiteBucket}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${WebsiteBucket}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudfront:CreateInvalidation",
+                    "cloudfront:GetInvalidation"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "PipelineRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Pipeline can read the selected GitHub repository and run only the three project builds.",
+          "must": [
+            "Trust only this account and the named pipeline/build projects; scope resource permissions."
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "codepipeline.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:codepipeline:${AWS::Region}:${AWS::AccountId}:reliable-static-site"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Project6Access",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketLocation",
+                    "s3:GetBucketVersioning",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Artifacts",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:GetObjectVersion",
+                    "s3:PutObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${Artifacts.Arn}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt",
+                    "kms:Encrypt",
+                    "kms:GenerateDataKey",
+                    "kms:DescribeKey"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ArtifactKey",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "codebuild:StartBuild",
+                    "codebuild:BatchGetBuilds"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-build"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-deploy"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-verify"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "codeconnections:UseConnection"
+                  ],
+                  "Resource": {
+                    "Ref": "ConnectionArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "codeconnections:FullRepositoryId": {
+                        "Ref": "Repository"
+                      },
+                      "codeconnections:ProviderPermissionsRequired": "read_only",
+                      "codeconnections:ProviderAction": [
+                        "GetBranch",
+                        "GetCommit",
+                        "GetRepository",
+                        "GitPull",
+                        "StartUploadArchiveToS3",
+                        "GetUploadArchiveToS3Status",
+                        "ListBranches",
+                        "ListCommitFiles",
+                        "GetFile",
+                        "GetFolder"
+                      ]
+                    },
+                    "StringEqualsIfExists": {
+                      "codeconnections:BranchName": "main"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "BuildLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Keep stage output and agent events available for the live demonstration.",
+          "must": [
+            "Encrypt logs and limit retention."
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": "/aws/codebuild/reliable-site-build",
+        "RetentionInDays": 14,
+        "KmsKeyId": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "BuildProject": {
+      "Type": "AWS::CodeBuild::Project",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolated stage runner with no GitHub secret and no inbound network service.",
+          "must": [
+            "Source comes from CodePipeline; deploy only after tests pass."
+          ]
+        }
+      },
+      "Properties": {
+        "Name": "reliable-site-build",
+        "ServiceRole": {
+          "Fn::GetAtt": [
+            "BuildRole",
+            "Arn"
+          ]
+        },
+        "Source": {
+          "Type": "CODEPIPELINE",
+          "BuildSpec": "pipeline/buildspec-build.yml"
+        },
+        "Artifacts": {
+          "Type": "CODEPIPELINE"
+        },
+        "EncryptionKey": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Type": "LINUX_CONTAINER",
+          "ComputeType": "BUILD_GENERAL1_SMALL",
+          "Image": "aws/codebuild/standard:7.0",
+          "PrivilegedMode": false,
+          "EnvironmentVariables": [
+            {
+              "Name": "AWS_REGION",
+              "Value": {
+                "Ref": "AWS::Region"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "WEBSITE_BUCKET",
+              "Value": {
+                "Ref": "WebsiteBucket"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "ARTIFACT_BUCKET",
+              "Value": {
+                "Ref": "Artifacts"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "CLOUDFRONT_DISTRIBUTION_ID",
+              "Value": {
+                "Ref": "DistributionId"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "SITE_DOMAIN",
+              "Value": {
+                "Ref": "SiteDomain"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "BEDROCK_MODEL_ID",
+              "Value": "amazon.nova-micro-v1:0",
+              "Type": "PLAINTEXT"
+            }
+          ]
+        },
+        "TimeoutInMinutes": 15,
+        "QueuedTimeoutInMinutes": 30,
+        "LogsConfig": {
+          "CloudWatchLogs": {
+            "Status": "ENABLED",
+            "GroupName": {
+              "Ref": "BuildLogs"
+            }
+          }
+        }
+      }
+    },
+    "DeployLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Keep stage output and agent events available for the live demonstration.",
+          "must": [
+            "Encrypt logs and limit retention."
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": "/aws/codebuild/reliable-site-deploy",
+        "RetentionInDays": 14,
+        "KmsKeyId": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "DeployProject": {
+      "Type": "AWS::CodeBuild::Project",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolated stage runner with no GitHub secret and no inbound network service.",
+          "must": [
+            "Source comes from CodePipeline; deploy only after tests pass."
+          ]
+        }
+      },
+      "Properties": {
+        "Name": "reliable-site-deploy",
+        "ServiceRole": {
+          "Fn::GetAtt": [
+            "DeployRole",
+            "Arn"
+          ]
+        },
+        "Source": {
+          "Type": "CODEPIPELINE",
+          "BuildSpec": "pipeline/buildspec-deploy.yml"
+        },
+        "Artifacts": {
+          "Type": "CODEPIPELINE"
+        },
+        "EncryptionKey": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Type": "LINUX_CONTAINER",
+          "ComputeType": "BUILD_GENERAL1_SMALL",
+          "Image": "aws/codebuild/standard:7.0",
+          "PrivilegedMode": false,
+          "EnvironmentVariables": [
+            {
+              "Name": "AWS_REGION",
+              "Value": {
+                "Ref": "AWS::Region"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "WEBSITE_BUCKET",
+              "Value": {
+                "Ref": "WebsiteBucket"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "ARTIFACT_BUCKET",
+              "Value": {
+                "Ref": "Artifacts"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "CLOUDFRONT_DISTRIBUTION_ID",
+              "Value": {
+                "Ref": "DistributionId"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "SITE_DOMAIN",
+              "Value": {
+                "Ref": "SiteDomain"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "BEDROCK_MODEL_ID",
+              "Value": "amazon.nova-micro-v1:0",
+              "Type": "PLAINTEXT"
+            }
+          ]
+        },
+        "TimeoutInMinutes": 15,
+        "QueuedTimeoutInMinutes": 30,
+        "LogsConfig": {
+          "CloudWatchLogs": {
+            "Status": "ENABLED",
+            "GroupName": {
+              "Ref": "DeployLogs"
+            }
+          }
+        }
+      }
+    },
+    "VerifyLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Keep stage output and agent events available for the live demonstration.",
+          "must": [
+            "Encrypt logs and limit retention."
+          ]
+        }
+      },
+      "Properties": {
+        "LogGroupName": "/aws/codebuild/reliable-site-verify",
+        "RetentionInDays": 14,
+        "KmsKeyId": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "VerifyProject": {
+      "Type": "AWS::CodeBuild::Project",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolated stage runner with no GitHub secret and no inbound network service.",
+          "must": [
+            "Source comes from CodePipeline; deploy only after tests pass."
+          ]
+        }
+      },
+      "Properties": {
+        "Name": "reliable-site-verify",
+        "ServiceRole": {
+          "Fn::GetAtt": [
+            "BuildRole",
+            "Arn"
+          ]
+        },
+        "Source": {
+          "Type": "CODEPIPELINE",
+          "BuildSpec": "pipeline/buildspec-verify.yml"
+        },
+        "Artifacts": {
+          "Type": "CODEPIPELINE"
+        },
+        "EncryptionKey": {
+          "Fn::GetAtt": [
+            "ArtifactKey",
+            "Arn"
+          ]
+        },
+        "Environment": {
+          "Type": "LINUX_CONTAINER",
+          "ComputeType": "BUILD_GENERAL1_SMALL",
+          "Image": "aws/codebuild/standard:7.0",
+          "PrivilegedMode": false,
+          "EnvironmentVariables": [
+            {
+              "Name": "AWS_REGION",
+              "Value": {
+                "Ref": "AWS::Region"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "WEBSITE_BUCKET",
+              "Value": {
+                "Ref": "WebsiteBucket"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "ARTIFACT_BUCKET",
+              "Value": {
+                "Ref": "Artifacts"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "CLOUDFRONT_DISTRIBUTION_ID",
+              "Value": {
+                "Ref": "DistributionId"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "SITE_DOMAIN",
+              "Value": {
+                "Ref": "SiteDomain"
+              },
+              "Type": "PLAINTEXT"
+            },
+            {
+              "Name": "BEDROCK_MODEL_ID",
+              "Value": "amazon.nova-micro-v1:0",
+              "Type": "PLAINTEXT"
+            }
+          ]
+        },
+        "TimeoutInMinutes": 15,
+        "QueuedTimeoutInMinutes": 30,
+        "LogsConfig": {
+          "CloudWatchLogs": {
+            "Status": "ENABLED",
+            "GroupName": {
+              "Ref": "VerifyLogs"
+            }
+          }
+        }
+      }
+    },
+    "Pipeline": {
+      "Type": "AWS::CodePipeline::Pipeline",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Serialize main-branch releases through Source, BuildTest, Deploy, Verify.",
+          "must": [
+            "Use the same source commit SHA across all stages; verify the edge-served release before promotion."
+          ]
+        }
+      },
+      "Properties": {
+        "Name": "reliable-static-site",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "PipelineRole",
+            "Arn"
+          ]
+        },
+        "ArtifactStore": {
+          "Type": "S3",
+          "Location": {
+            "Ref": "Artifacts"
+          },
+          "EncryptionKey": {
+            "Type": "KMS",
+            "Id": {
+              "Fn::GetAtt": [
+                "ArtifactKey",
+                "Arn"
+              ]
+            }
+          }
+        },
+        "Stages": [
+          {
+            "Name": "Source",
+            "Actions": [
+              {
+                "Name": "GitHub",
+                "ActionTypeId": {
+                  "Category": "Source",
+                  "Owner": "AWS",
+                  "Provider": "CodeStarSourceConnection",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "ConnectionArn": {
+                    "Ref": "ConnectionArn"
+                  },
+                  "FullRepositoryId": {
+                    "Ref": "Repository"
+                  },
+                  "BranchName": "main",
+                  "DetectChanges": "true"
+                },
+                "OutputArtifacts": [
+                  {
+                    "Name": "SourceArtifact"
+                  }
+                ],
+                "RunOrder": 1,
+                "Namespace": "SourceVariables"
+              }
+            ]
+          },
+          {
+            "Name": "BuildTest",
+            "Actions": [
+              {
+                "Name": "Test",
+                "ActionTypeId": {
+                  "Category": "Build",
+                  "Owner": "AWS",
+                  "Provider": "CodeBuild",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "ProjectName": {
+                    "Ref": "BuildProject"
+                  },
+                  "EnvironmentVariables": "[{\"name\": \"RELEASE_SHA\", \"value\": \"#{SourceVariables.CommitId}\", \"type\": \"PLAINTEXT\"}]"
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "SourceArtifact"
+                  }
+                ],
+                "OutputArtifacts": [
+                  {
+                    "Name": "BuildArtifact"
+                  }
+                ],
+                "RunOrder": 1
+              }
+            ]
+          },
+          {
+            "Name": "Deploy",
+            "Actions": [
+              {
+                "Name": "Deploy",
+                "ActionTypeId": {
+                  "Category": "Build",
+                  "Owner": "AWS",
+                  "Provider": "CodeBuild",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "ProjectName": {
+                    "Ref": "DeployProject"
+                  },
+                  "EnvironmentVariables": "[{\"name\": \"RELEASE_SHA\", \"value\": \"#{SourceVariables.CommitId}\", \"type\": \"PLAINTEXT\"}]"
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "BuildArtifact"
+                  }
+                ],
+                "RunOrder": 1
+              }
+            ]
+          },
+          {
+            "Name": "Verify",
+            "Actions": [
+              {
+                "Name": "Verify",
+                "ActionTypeId": {
+                  "Category": "Build",
+                  "Owner": "AWS",
+                  "Provider": "CodeBuild",
+                  "Version": "1"
+                },
+                "Configuration": {
+                  "ProjectName": {
+                    "Ref": "VerifyProject"
+                  },
+                  "EnvironmentVariables": "[{\"name\": \"RELEASE_SHA\", \"value\": \"#{SourceVariables.CommitId}\", \"type\": \"PLAINTEXT\"}]"
+                },
+                "InputArtifacts": [
+                  {
+                    "Name": "BuildArtifact"
+                  }
+                ],
+                "RunOrder": 1
+              }
+            ]
+          }
+        ],
+        "PipelineType": "V2",
+        "ExecutionMode": "QUEUED"
+      },
+      "DependsOn": [
+        "ArtifactBucketPolicy"
+      ]
+    }
+  },
+  "Outputs": {
+    "ArtifactBucket": {
+      "Value": {
+        "Ref": "Artifacts"
+      },
+      "Description": "Private release archives, test reports and agent JSONL logs"
+    },
+    "PipelineName": {
+      "Value": {
+        "Ref": "Pipeline"
+      },
+      "Description": "GitHub main branch delivery pipeline"
+    },
+    "PipelineURL": {
+      "Value": {
+        "Fn::Sub": "https://${AWS::Region}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${Pipeline}/view?region=${AWS::Region}"
+      },
+      "Description": "Live pipeline console"
+    }
+  }
+}

@@ -5,8 +5,16 @@ phases:
     commands: ["pip install -r requirements.txt"]
   build:
     commands:
-      - "mkdir -p artifacts && pytest -q --junitxml=artifacts/junit.xml"
-      - "python scripts/stamp_release.py --sha $CODEBUILD_RESOLVED_SOURCE_VERSION"
+      - "python -m agents.run ci-build"
+      - "python scripts/stamp_release.py --sha $RELEASE_SHA"
       - "zip -rq artifacts/release.zip site"
+    finally:
+      - 'aws s3 cp logs/ "s3://$ARTIFACT_BUCKET/agent-logs/$RELEASE_SHA/build/" --recursive'
+      - 'aws s3 cp artifacts/junit.xml "s3://$ARTIFACT_BUCKET/test-reports/$RELEASE_SHA/junit.xml" || true'
 artifacts:
-  files: ["site/**/*", "artifacts/**/*", "scripts/**/*"]
+  files: ["site/**/*", "artifacts/**/*", "scripts/**/*", "agents/**/*", "pipeline/**/*", "requirements.txt"]
+reports:
+  pytest:
+    files: ["junit.xml"]
+    base-directory: artifacts
+    file-format: JUNITXML
