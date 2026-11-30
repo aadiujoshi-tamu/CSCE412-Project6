@@ -74,7 +74,7 @@ def main():
     pipeline=copy.deepcopy(json.loads(Path('pipeline/pipeline.json').read_text())['pipeline'])
     pipeline.pop('version',None)
     # CloudFormation uses PascalCase, the CLI definition uses lowerCamelCase.
-    caps={'name':'Name','roleArn':'RoleArn','artifactStore':'ArtifactStore','type':'Type','location':'Location','pipelineType':'PipelineType','executionMode':'ExecutionMode','stages':'Stages','actions':'Actions','actionTypeId':'ActionTypeId','category':'Category','owner':'Owner','provider':'Provider','version':'Version','configuration':'Configuration','outputArtifacts':'OutputArtifacts','inputArtifacts':'InputArtifacts','runOrder':'RunOrder','namespace':'Namespace'}
+    caps={'name':'Name','roleArn':'RoleArn','artifactStore':'ArtifactStore','type':'Type','location':'Location','pipelineType':'PipelineType','executionMode':'ExecutionMode','stages':'Stages','actions':'Actions','actionTypeId':'ActionTypeId','category':'Category','owner':'Owner','provider':'Provider','version':'Version','configuration':'Configuration','outputArtifacts':'OutputArtifacts','inputArtifacts':'InputArtifacts','runOrder':'RunOrder','namespace':'Namespace','triggers':'Triggers','providerType':'ProviderType','gitConfiguration':'GitConfiguration','sourceActionName':'SourceActionName','push':'Push','branches':'Branches','includes':'Includes'}
     def convert(value, config=False):
         if isinstance(value,list): return [convert(v,config) for v in value]
         if isinstance(value,dict): return {(k if config else caps.get(k,k)):convert(v, config or k=='configuration') for k,v in value.items()}

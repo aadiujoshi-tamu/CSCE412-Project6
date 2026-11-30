@@ -22,8 +22,7 @@
             "configuration": {
               "ConnectionArn": "REPLACE_CONNECTION_ARN",
               "FullRepositoryId": "aadiujoshi-tamu/CSCE412-Project6",
-              "BranchName": "main",
-              "DetectChanges": "true"
+              "BranchName": "main"
             },
             "outputArtifacts": [
               {
@@ -114,6 +113,23 @@
       }
     ],
     "pipelineType": "V2",
-    "executionMode": "QUEUED"
+    "executionMode": "QUEUED",
+    "triggers": [
+      {
+        "providerType": "CodeStarSourceConnection",
+        "gitConfiguration": {
+          "sourceActionName": "GitHub",
+          "push": [
+            {
+              "branches": {
+                "includes": [
+                  "main"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

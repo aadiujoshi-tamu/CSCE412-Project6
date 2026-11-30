@@ -960,8 +960,7 @@
                   "FullRepositoryId": {
                     "Ref": "Repository"
                   },
-                  "BranchName": "main",
-                  "DetectChanges": "true"
+                  "BranchName": "main"
                 },
                 "OutputArtifacts": [
                   {
@@ -1058,7 +1057,24 @@
           }
         ],
         "PipelineType": "V2",
-        "ExecutionMode": "QUEUED"
+        "ExecutionMode": "QUEUED",
+        "Triggers": [
+          {
+            "ProviderType": "CodeStarSourceConnection",
+            "GitConfiguration": {
+              "SourceActionName": "GitHub",
+              "Push": [
+                {
+                  "Branches": {
+                    "Includes": [
+                      "main"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
       },
       "DependsOn": [
         "ArtifactBucketPolicy"
