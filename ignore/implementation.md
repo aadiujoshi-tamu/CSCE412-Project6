@@ -70,7 +70,7 @@ Agent JSONL evidence is uploaded from CodeBuild's finally blocks even when the s
 
 ## 4. Tests, evidence and recovery
 
-The current suite has 20 passing tests covering required pages/assets, local links across all pages, title/main/viewport structure, contact/filter contracts, release manifest structure, repository layout, strict Boolean verification outcomes, failed/empty test gates, agent handoffs, tool allowlisting and validated file changes. The browser category filter and contact validation have also been checked manually on the existing public site. Structural tests are not a complete browser regression suite.
+The current suite has 21 passing tests covering required pages/assets, local links across all pages, title/main/viewport structure, contact/filter contracts, release manifest structure, repository layout, strict Boolean verification outcomes, failed/empty test gates, agent handoffs, tool allowlisting validated file changes, and UTF-8 text verification when HTTP omits a charset. The browser category filter and contact validation have also been checked manually on the existing public site. Structural tests are not a complete browser regression suite.
 
 Evidence locations:
 
