@@ -546,8 +546,7 @@
                         "ListCommitFiles",
                         "GetFile",
                         "GetFolder"
-                      ],
-                      "codeconnections:BranchName": "main"
+                      ]
                     }
                   }
                 },
