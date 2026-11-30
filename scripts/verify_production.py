@@ -28,7 +28,9 @@ def verify(domain, sha=None, bucket=None, contains=None):
     check("custom_404", lambda: (
         (r := requests.get(f"{base}/__missing_project6_page__.html", timeout=20)).status_code == 404 and "404" in r.text))
     if contains:
-        check("requested_change", lambda: contains in requests.get(base + "/", timeout=20).text)
+        # Site files are UTF-8. S3 may send text/html without a charset, which
+        # makes requests.text default to Latin-1 and corrupt non-ASCII text.
+        check("requested_change", lambda: contains in requests.get(base + "/", timeout=20).content.decode("utf-8"))
     return {"checks": checks, "details": details, "expected_sha": sha}
 
 def main():
