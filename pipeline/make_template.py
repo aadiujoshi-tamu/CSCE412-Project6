@@ -53,10 +53,10 @@ def main():
         statement(['s3:ListBucket'],sub('arn:${AWS::Partition}:s3:::${WebsiteBucket}')),
         statement(['s3:GetObject','s3:PutObject','s3:DeleteObject'],sub('arn:${AWS::Partition}:s3:::${WebsiteBucket}/*')),
         statement(['cloudfront:CreateInvalidation','cloudfront:GetInvalidation'],sub('arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}'))], 'Deploy can synchronize only the existing site and invalidate only its distribution.')
-    use_connection=statement(['codeconnections:UseConnection'],ref('ConnectionArn'),Condition={'StringEqualsIfExists':{'codeconnections:FullRepositoryId':ref('Repository'),'codeconnections:ProviderAction':['GetBranch','GetCommit','GetRepository','GitPull','StartUploadArchiveToS3','GetUploadArchiveToS3Status','ListBranches','ListCommitFiles','GetFile','GetFolder']}})
+    use_connection=statement(['codeconnections:UseConnection','codestar-connections:UseConnection'],ref('ConnectionArn'),Condition={'StringEqualsIfExists':{'codeconnections:FullRepositoryId':ref('Repository'),'codeconnections:ProviderAction':['GetBranch','GetCommit','GetRepository','GitPull','StartUploadArchiveToS3','GetUploadArchiveToS3Status','ListBranches','ListCommitFiles','GetFile','GetFolder']}})
     # ProviderAction identifies provider API operations, not IAM read/write verbs.
     # Repository and the allowlist of read-only provider actions constrain the connection.
-    archive_status=statement(['codeconnections:UseConnection'],ref('ConnectionArn'),Condition={'StringEquals':{'codeconnections:ProviderAction':'GetUploadArchiveToS3Status'}})
+    archive_status=statement(['codeconnections:UseConnection','codestar-connections:UseConnection'],ref('ConnectionArn'),Condition={'StringEquals':{'codeconnections:ProviderAction':'GetUploadArchiveToS3Status'}})
     resources['PipelineRole']=role('codepipeline.amazonaws.com','arn:${AWS::Partition}:codepipeline:${AWS::Region}:${AWS::AccountId}:reliable-static-site',artifact_access+[
         statement(['codebuild:StartBuild','codebuild:BatchGetBuilds'],[sub('arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/reliable-site-'+s) for s in ['build','deploy','verify']]),use_connection,archive_status], 'Pipeline can read the selected GitHub repository and run only the three project builds.')
     for suffix, logical in [('build','Build'),('deploy','Deploy'),('verify','Verify')]:

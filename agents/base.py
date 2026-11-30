@@ -27,7 +27,7 @@ class Result(BaseModel):
 Tool = Callable[[dict[str, Any]], dict[str, Any]]
 
 class EvidenceAgent:
-    """Runs validated local tools; malformed LLM output falls back to evidence."""
+    """Runs allowlisted tools and adds AI reasoning to deterministic results."""
     role = "base"
     purpose = "Interpret the supplied evidence and recommend the smallest useful next action."
     def __init__(self, tools: dict[str, Tool] | None = None, model=None, logger=None):
@@ -58,7 +58,7 @@ class EvidenceAgent:
             )
             return result.model_dump()
         except (ValidationError, ValueError) as exc:
-            return Result(task_id=raw_task.get("id", "unknown"), role=self.role, status="failed", summary="Agent input was invalid; preserved raw evidence.", evidence={"error": str(exc), "raw": raw_task}).model_dump()
+            return Result(task_id=raw_task.get("id", "unknown"), role=self.role, status="failed", summary="Agent input or model response was invalid; preserved raw evidence.", evidence={"error": str(exc), "raw": raw_task}).model_dump()
 
 def load_json(path: str) -> dict[str, Any]:
     with open(path, encoding="utf-8") as source: return json.load(source)

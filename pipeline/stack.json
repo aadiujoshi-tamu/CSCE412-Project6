@@ -525,7 +525,8 @@
                 {
                   "Effect": "Allow",
                   "Action": [
-                    "codeconnections:UseConnection"
+                    "codeconnections:UseConnection",
+                    "codestar-connections:UseConnection"
                   ],
                   "Resource": {
                     "Ref": "ConnectionArn"
@@ -553,7 +554,8 @@
                 {
                   "Effect": "Allow",
                   "Action": [
-                    "codeconnections:UseConnection"
+                    "codeconnections:UseConnection",
+                    "codestar-connections:UseConnection"
                   ],
                   "Resource": {
                     "Ref": "ConnectionArn"
