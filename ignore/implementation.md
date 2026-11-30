@@ -1,8 +1,8 @@
 # Project 6: AI-Agent-Assisted CI/CD Pipeline
 
-**Student:** Aadi Joshi  
-**Website:** https://csce412aadiujoshi.shop  
-**Repository:** https://github.com/aadiujoshi-tamu/CSCE412-Project6  
+**Student:** Aadi Joshi
+**Website:** https://csce412aadiujoshi.shop
+**Repository:** https://github.com/aadiujoshi-tamu/CSCE412-Project6
 **Demo walkthrough:** `DEMO_GUIDE.md`
 
 ## 1. Architecture
