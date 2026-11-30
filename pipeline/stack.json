@@ -535,7 +535,6 @@
                       "codeconnections:FullRepositoryId": {
                         "Ref": "Repository"
                       },
-                      "codeconnections:ProviderPermissionsRequired": "read_only",
                       "codeconnections:ProviderAction": [
                         "GetBranch",
                         "GetCommit",
@@ -551,6 +550,20 @@
                     },
                     "StringEqualsIfExists": {
                       "codeconnections:BranchName": "main"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "codeconnections:UseConnection"
+                  ],
+                  "Resource": {
+                    "Ref": "ConnectionArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "codeconnections:ProviderAction": "GetUploadArchiveToS3Status"
                     }
                   }
                 }
