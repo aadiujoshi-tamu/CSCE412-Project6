@@ -531,7 +531,7 @@
                     "Ref": "ConnectionArn"
                   },
                   "Condition": {
-                    "StringEquals": {
+                    "StringEqualsIfExists": {
                       "codeconnections:FullRepositoryId": {
                         "Ref": "Repository"
                       },
@@ -546,9 +546,7 @@
                         "ListCommitFiles",
                         "GetFile",
                         "GetFolder"
-                      ]
-                    },
-                    "StringEqualsIfExists": {
+                      ],
                       "codeconnections:BranchName": "main"
                     }
                   }

@@ -53,7 +53,7 @@ def main():
         statement(['s3:ListBucket'],sub('arn:${AWS::Partition}:s3:::${WebsiteBucket}')),
         statement(['s3:GetObject','s3:PutObject','s3:DeleteObject'],sub('arn:${AWS::Partition}:s3:::${WebsiteBucket}/*')),
         statement(['cloudfront:CreateInvalidation','cloudfront:GetInvalidation'],sub('arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}'))], 'Deploy can synchronize only the existing site and invalidate only its distribution.')
-    use_connection=statement(['codeconnections:UseConnection'],ref('ConnectionArn'),Condition={'StringEquals':{'codeconnections:FullRepositoryId':ref('Repository'),'codeconnections:ProviderAction':['GetBranch','GetCommit','GetRepository','GitPull','StartUploadArchiveToS3','GetUploadArchiveToS3Status','ListBranches','ListCommitFiles','GetFile','GetFolder']},'StringEqualsIfExists':{'codeconnections:BranchName':'main'}})
+    use_connection=statement(['codeconnections:UseConnection'],ref('ConnectionArn'),Condition={'StringEqualsIfExists':{'codeconnections:FullRepositoryId':ref('Repository'),'codeconnections:ProviderAction':['GetBranch','GetCommit','GetRepository','GitPull','StartUploadArchiveToS3','GetUploadArchiveToS3Status','ListBranches','ListCommitFiles','GetFile','GetFolder'],'codeconnections:BranchName':'main'}})
     # ProviderAction identifies provider API operations, not IAM read/write verbs.
     # Repository and the allowlist of read-only provider actions constrain the connection.
     archive_status=statement(['codeconnections:UseConnection'],ref('ConnectionArn'),Condition={'StringEquals':{'codeconnections:ProviderAction':'GetUploadArchiveToS3Status'}})
