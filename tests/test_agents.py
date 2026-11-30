@@ -41,6 +41,10 @@ def test_handoff_and_model_analysis_are_logged(tmp_path):
     records = [json.loads(s) for s in logger.path.read_text().splitlines()]
     assert records[0]['sender'] == 'operator' and records[0]['recipient'] == agent.role
     assert records[1]['result']['task_id'] == 'task'
+    orchestrator.dispatch(Task(id='next', role=agent.role, objective='check again', evidence={'checks':{'https':True}}))
+    records = [json.loads(s) for s in logger.path.read_text().splitlines()]
+    assert records[2]['task']['evidence']['upstream']['role'] == agent.role
+    assert records[2]['task']['evidence']['upstream']['ai_analysis'] == result.evidence['ai_analysis']
 
 def proposal(path='site/index.html', old='Hello', new='Howdy'):
     return ChangeProposal(summary='Change greeting', replacements=[{'path':path,'old':old,'new':new}])

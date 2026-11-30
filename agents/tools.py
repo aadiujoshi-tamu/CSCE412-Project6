@@ -23,6 +23,10 @@ def run_tests(arguments):
         root = ET.parse(report_path).getroot()
         suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
         report.update({key: sum(int(s.get(key, 0)) for s in suites) for key in ("tests", "failures", "errors", "skipped")})
+        report["test_cases"] = [{"name": case.get("name"), "suite": case.get("classname"),
+                                 "failed": case.find("failure") is not None or case.find("error") is not None}
+                                for case in root.iter("testcase")]
+        report["coverage_limit"] = "These are structural and agent contract checks, not automated end-to-end browser interaction tests."
     return report
 
 def verify_production(arguments):

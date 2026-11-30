@@ -119,6 +119,8 @@ def main():
                 dispatch("diagnosis_agent", "Interpret CI build results", {"test": test.model_dump()})
             if any(r["status"] == "failed" for r in results): raise ValueError("One or more agents failed; inspect the log")
 
+        if any(result["status"] == "failed" for result in results):
+            raise ValueError("An agent failed; inspect its evidence before continuing")
         logger.event("run_completed", run_id=run_id, results=results)
         print(f"Evidence log: {logger.path}")
         return 0
