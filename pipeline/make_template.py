@@ -82,8 +82,11 @@ def main():
     props=convert(pipeline)
     props['RoleArn']=att('PipelineRole');props['ArtifactStore']={'Type':'S3','Location':ref('Artifacts'),'EncryptionKey':{'Type':'KMS','Id':att('ArtifactKey')}}
     props['Stages'][0]['Actions'][0]['Configuration'].update(ConnectionArn=ref('ConnectionArn'),FullRepositoryId=ref('Repository'))
-    for stage, logical in zip(props['Stages'][1:],['Build','Deploy','Verify']): stage['Actions'][0]['Configuration']['ProjectName']=ref(logical+'Project')
-    resources['Pipeline']=resource('AWS::CodePipeline::Pipeline',props, 'Serialize main-branch releases through Source, BuildTest, Deploy, Verify.', 'Use the same source commit SHA across all stages; verify the edge-served release before promotion.')
+    project_resources={'reliable-site-build':'BuildProject','reliable-site-deploy':'DeployProject','reliable-site-verify':'VerifyProject'}
+    for stage in props['Stages'][1:]:
+        for action in stage['Actions']:
+            action['Configuration']['ProjectName']=ref(project_resources[action['Configuration']['ProjectName']])
+    resources['Pipeline']=resource('AWS::CodePipeline::Pipeline',props, 'Keep deployment and verification in one locked Release stage.', 'Deploy then verify under the same stage lock; use the source SHA and verify the edge-served release before promotion.')
     resources['Pipeline']['DependsOn']=['ArtifactBucketPolicy']
     template['Outputs']={
         'ArtifactBucket':{'Value':ref('Artifacts'),'Description':'Private release archives, test reports and agent JSONL logs'},

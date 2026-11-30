@@ -74,10 +74,10 @@ Open http://localhost:8000 to inspect the change. Stop the local server with Ctr
 python -m agents.run publish --message 'Implement requested classroom website update'
 ```
 
-This command explicitly commits and pushes reviewed site changes to `main`, after another test gate. It rejects unrelated tracked repository changes and leaves untracked editor files alone. A push automatically triggers CodePipeline. Watch all four stages turn green:
+This command explicitly commits and pushes reviewed site changes to `main`, after another test gate. It rejects unrelated tracked repository changes and leaves untracked editor files alone. A push automatically triggers CodePipeline. Watch all three stages turn green; Release contains ordered Deploy and Verify actions:
 
 ```text
-GitHub Source → BuildTest → Deploy → Verify
+GitHub Source → BuildTest → Release [Deploy → Verify]
 ```
 
 After the pipeline succeeds:
@@ -110,6 +110,8 @@ Show your **propose**, **apply**, **publish** and **verify** logs. Show the visi
 **How does a push trigger AWS?** CodeConnections authorizes the GitHub source action for the repository's `main` branch. The source action emits the commit ID. All build actions receive that exact value as `RELEASE_SHA`.
 
 **Why carry the SHA explicitly?** Later CodeBuild stages receive packaged artifacts, not a Git checkout. Their resolved source version is not a reliable substitute for the original GitHub commit. `site/release.json` is stamped with `RELEASE_SHA`, and verification compares the public manifest to that expected SHA.
+
+**How are overlapping pushes kept safe?** QUEUED mode locks each stage, not the whole pipeline. Deploy and Verify share one Release stage, with run orders 1 and 2. A later release cannot overwrite the production site while the preceding release is still being verified. Source and build work may overlap safely because artifacts are separated by commit SHA.
 
 **Why invalidate CloudFront?** Uploading S3 files does not immediately remove cached edge responses. The deploy stage creates a `/*` invalidation and waits for completion before public verification.
 

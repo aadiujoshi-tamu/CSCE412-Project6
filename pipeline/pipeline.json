@@ -64,7 +64,7 @@
         ]
       },
       {
-        "name": "Deploy",
+        "name": "Release",
         "actions": [
           {
             "name": "Deploy",
@@ -84,12 +84,7 @@
               }
             ],
             "runOrder": 1
-          }
-        ]
-      },
-      {
-        "name": "Verify",
-        "actions": [
+          },
           {
             "name": "Verify",
             "actionTypeId": {
@@ -107,7 +102,7 @@
                 "name": "BuildArtifact"
               }
             ],
-            "runOrder": 1
+            "runOrder": 2
           }
         ]
       }

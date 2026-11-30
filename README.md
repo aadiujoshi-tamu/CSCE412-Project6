@@ -5,7 +5,7 @@ Five Python specialist agents use Amazon Bedrock Converse (Nova Micro) to assist
 The five-page Project 5 website is delivered through:
 
 ```text
-GitHub main → CodePipeline Source → CodeBuild BuildTest → CodeBuild Deploy → CodeBuild Verify
+GitHub main → Source → BuildTest → Release [CodeBuild Deploy → CodeBuild Verify]
                                                    private S3 → CloudFront → custom domain
 ```
 
@@ -46,7 +46,7 @@ python -m agents.run verify --sha "$(git rev-parse HEAD)"
 
 ## AWS infrastructure
 
-`pipeline/stack.json` is the deployable CloudFormation definition. It adds a private KMS-encrypted, versioned artifact bucket; scoped IAM service roles; three CodeBuild projects and encrypted CloudWatch log groups; and a V2 QUEUED CodePipeline. Existing S3 website hosting, CloudFront OAC, DNS and certificate remain externally managed. `pipeline/make_template.py` regenerates it from `pipeline/pipeline.json`.
+`pipeline/stack.json` is the deployable CloudFormation definition. It adds a private KMS-encrypted, versioned artifact bucket; scoped IAM service roles; three CodeBuild projects and encrypted CloudWatch log groups; and a V2 QUEUED CodePipeline. Deploy and Verify are ordered actions in one Release stage so its lock prevents another release from overwriting production during verification. Existing S3 website hosting, CloudFront OAC, DNS and certificate remain externally managed. `pipeline/make_template.py` regenerates it from `pipeline/pipeline.json`.
 
 A GitHub CodeConnection must be authorized in the AWS console before deployment. With the connection ARN configured:
 

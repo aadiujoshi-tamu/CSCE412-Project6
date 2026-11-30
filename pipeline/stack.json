@@ -912,9 +912,9 @@
       "Type": "AWS::CodePipeline::Pipeline",
       "Metadata": {
         "com.aws.cloudformation.Context": {
-          "why": "Serialize main-branch releases through Source, BuildTest, Deploy, Verify.",
+          "why": "Keep deployment and verification in one locked Release stage.",
           "must": [
-            "Use the same source commit SHA across all stages; verify the edge-served release before promotion."
+            "Deploy then verify under the same stage lock; use the source SHA and verify the edge-served release before promotion."
           ]
         }
       },
@@ -1004,7 +1004,7 @@
             ]
           },
           {
-            "Name": "Deploy",
+            "Name": "Release",
             "Actions": [
               {
                 "Name": "Deploy",
@@ -1026,12 +1026,7 @@
                   }
                 ],
                 "RunOrder": 1
-              }
-            ]
-          },
-          {
-            "Name": "Verify",
-            "Actions": [
+              },
               {
                 "Name": "Verify",
                 "ActionTypeId": {
@@ -1051,7 +1046,7 @@
                     "Name": "BuildArtifact"
                   }
                 ],
-                "RunOrder": 1
+                "RunOrder": 2
               }
             ]
           }
